@@ -8,6 +8,7 @@ const KEYS = {
   server: "settings.server",
   lang: "settings.lang",
   user: "auth.user",
+  lastEmail: "auth.lastEmail",
 } as const;
 
 type Key = keyof typeof KEYS;

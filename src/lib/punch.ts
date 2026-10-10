@@ -5,20 +5,30 @@ import { deviceId, registerDevice } from "./device";
 
 NetInfo.configure({ shouldFetchWiFiSSID: true });
 
-export class LocationDenied extends Error {}
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+  Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
-/** A fix good enough for the geofence (waits up to ~12 s for < 50 m). */
-async function position() {
-  const { status } = await Location.requestForegroundPermissionsAsync();
-  if (status !== "granted") throw new LocationDenied();
-  let best: Location.LocationObject | null = null;
-  const deadline = Date.now() + 12000;
-  while (Date.now() < deadline) {
-    const fix = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
-    if (!best || (fix.coords.accuracy ?? 999) < (best.coords.accuracy ?? 999)) best = fix;
-    if ((best.coords.accuracy ?? 999) <= 50) break;
+/**
+ * Best fix we can get (waits up to ~10 s for < 50 m). Never throws: no permission,
+ * GPS off or no fix just means no coordinates — the server decides (employees
+ * allowed to punch remotely / working from home are accepted without them).
+ */
+async function position(): Promise<Location.LocationObject | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== "granted") return null;
+    let best: Location.LocationObject | null = await Location.getLastKnownPositionAsync({ maxAge: 60000 }).catch(() => null);
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const fix = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }).catch(() => null), 6000);
+      if (!fix) break;
+      if (!best || (fix.coords.accuracy ?? 999) < (best.coords.accuracy ?? 999)) best = fix;
+      if ((best.coords.accuracy ?? 999) <= 50) break;
+    }
+    return best;
+  } catch {
+    return null;
   }
-  return best!;
 }
 
 async function wifiBssid(): Promise<string | undefined> {
@@ -36,10 +46,14 @@ export async function punch(kind: "check-in" | "check-out") {
   const fix = await position();
   const body = {
     device_id: await deviceId(),
-    latitude: Number(fix.coords.latitude.toFixed(6)),
-    longitude: Number(fix.coords.longitude.toFixed(6)),
-    accuracy: fix.coords.accuracy ?? undefined,
-    is_mock_location: !!fix.mocked,
+    ...(fix
+      ? {
+          latitude: Number(fix.coords.latitude.toFixed(6)),
+          longitude: Number(fix.coords.longitude.toFixed(6)),
+          accuracy: fix.coords.accuracy ?? undefined,
+          is_mock_location: !!fix.mocked,
+        }
+      : { is_mock_location: false }),
     wifi_bssid: await wifiBssid(),
   };
   const send = () => api(`/me/attendance/${kind}/`, { method: "POST", body });

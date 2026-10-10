@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, KeyboardAvoidingView, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api, ApiError, getServer } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { getItem } from "@/lib/storage";
 import { useErrorText } from "@/lib/use-api";
 import { Button, C, Card, ErrorBox, Field, Input, Notice, Row, Screen, Txt } from "@/components/ui";
 
@@ -23,6 +24,11 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [show, setShow] = useState(false);
+
+  // only the email is remembered — never the password
+  useEffect(() => {
+    getItem("lastEmail").then((saved) => saved && setEmail((e) => e || saved));
+  }, []);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);

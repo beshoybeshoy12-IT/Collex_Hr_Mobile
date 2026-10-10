@@ -83,6 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     await setTokens(body.access, body.refresh);
     setUser(body.user);
+    setItem("lastEmail", body.user.email);
     setItem("user", JSON.stringify(body.user));
     if (!body.user.must_change_password) {
       reload().catch(() => {});

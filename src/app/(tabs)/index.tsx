@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { unwrap } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { LocationDenied, punch } from "@/lib/punch";
+import { punch } from "@/lib/punch";
 import { useApi, useErrorText } from "@/lib/use-api";
 import { Badge, C, Card, ErrorBox, fmtDate, fmtTime, Loading, Notice, Row, Screen, SectionTitle, Txt } from "@/components/ui";
 
@@ -68,7 +68,7 @@ export default function HomeScreen() {
       const where = res.punch?.location_name ? ` · ${res.punch.location_name}` : "";
       setPunchMsg({ text: `${t("punchAccepted")} ${fmtTime(res.punch?.timestamp)}${where}`, ok: true });
     } catch (e) {
-      setPunchMsg({ text: e instanceof LocationDenied ? t("locationDenied") : errorText(e), ok: false });
+      setPunchMsg({ text: errorText(e), ok: false });
     } finally {
       setBusy(false);
     }
