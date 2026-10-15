@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { api, unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi, useErrorText } from "@/lib/use-api";
@@ -25,7 +25,9 @@ export default function NewRequest() {
   const router = useRouter();
   const errorText = useErrorText();
   const types = useApi<{ types: Option[]; kinds: Option[] }>("/requests/types/", (b) => ({ types: unwrap<Option[]>(b) ?? [], kinds: b?.permission_kinds ?? [] }));
-  const [type, setType] = useState("");
+  const { type: preset } = useLocalSearchParams<{ type?: string }>();
+  const locked = !!preset && preset in FIELDS;
+  const [type, setType] = useState(locked ? preset! : "");
   const [f, setF] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,11 +65,13 @@ export default function NewRequest() {
 
   return (
     <Screen>
-      <Header title={t("newRequest")} onBack={() => router.back()} />
+      <Header title={type === "PERMISSION" && locked ? t("newPermission") : type === "MISSION" && locked ? t("newMission") : t("newRequest")} onBack={() => router.back()} />
       {error && <ErrorBox message={error} />}
-      <Field label={t("requestType")}>
-        <Picker value={type} onChange={(v) => { setType(v); setF({}); setError(null); }} options={(types.data?.types ?? []).map((o) => ({ value: o.value, label: tc("rt_", o.value) }))} />
-      </Field>
+      {!locked && (
+        <Field label={t("requestType")}>
+          <Picker value={type} onChange={(v) => { setType(v); setF({}); setError(null); }} options={(types.data?.types ?? []).filter((o) => o.value !== "PERMISSION").map((o) => ({ value: o.value, label: tc("rt_", o.value) }))} />
+        </Field>
+      )}
 
       {has("permission_kind") && (
         <Field label={t("permissionKind")}>

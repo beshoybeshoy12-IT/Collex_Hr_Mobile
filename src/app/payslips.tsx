@@ -6,7 +6,7 @@ import * as Sharing from "expo-sharing";
 import { accessToken, apiBase, list } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
-import { Button, Card, Empty, ErrorBox, Header, Loading, money, Row, Screen, Txt } from "@/components/ui";
+import { Button, C, Card, Empty, ErrorBox, Header, Loading, money, Row, Screen, Txt } from "@/components/ui";
 
 type Payslip = { id: string; year: number; month: number; net_salary: string; gross_salary: string; total_deductions: string };
 type Loan = { id: string; amount: string; remaining_amount?: string; installments?: number; status: string };
@@ -48,7 +48,7 @@ export default function Payslips() {
         <Card key={p.id}>
           <Row>
             <Txt bold style={{ flex: 1 }}>{monthName(p.year, p.month)}</Txt>
-            <Txt bold size={16} style={{ color: "#6ee7b7" }}>{money(p.net_salary)} {t("egp")}</Txt>
+            <Txt bold size={16} color={C.success}>{money(p.net_salary)} {t("egp")}</Txt>
           </Row>
           <Txt muted size={12}>{t("netSalary")}</Txt>
           <Button title={t("download")} icon="download-outline" variant="outline" loading={downloading === p.id} onPress={() => download(p)} style={{ height: 42 }} />

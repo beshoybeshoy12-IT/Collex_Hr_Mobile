@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Image, KeyboardAvoidingView, Pressable, View } from "react-native";
+import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api, ApiError, getServer } from "@/lib/api";
@@ -7,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { getItem } from "@/lib/storage";
 import { useErrorText } from "@/lib/use-api";
-import { Button, C, Card, ErrorBox, Field, Input, Notice, Row, Screen, Txt } from "@/components/ui";
+import { Button, C, Card, ErrorBox, F, Field, Input, Notice, Row, shadow, Txt } from "@/components/ui";
 
 type Mode = "signin" | "forgot" | "reset";
 
@@ -16,6 +18,7 @@ export default function Login() {
   const { signIn } = useAuth();
   const router = useRouter();
   const errorText = useErrorText();
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,34 +48,35 @@ export default function Login() {
   };
 
   return (
-    <Screen>
-      <KeyboardAvoidingView behavior="height">
-        <Row style={{ justifyContent: "space-between", marginTop: 4 }}>
-          <Pressable onPress={() => setLang(lang === "ar" ? "en" : "ar")} hitSlop={10}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingTop: insets.top + 10, paddingBottom: 70, paddingHorizontal: 18, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: "hidden" }}>
+        <View style={{ position: "absolute", width: 240, height: 240, borderRadius: 120, backgroundColor: "rgba(255,255,255,0.06)", top: -80, right: -70 }} />
+        <View style={{ position: "absolute", width: 160, height: 160, borderRadius: 80, backgroundColor: "rgba(255,255,255,0.05)", bottom: -50, left: -40 }} />
+        <Row style={{ justifyContent: "space-between" }}>
+          <Pressable onPress={() => setLang(lang === "ar" ? "en" : "ar")} hitSlop={10} style={{ backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }}>
             <Row gap={6}>
-              <Ionicons name="language" size={18} color={C.muted} />
-              <Txt muted>{lang === "ar" ? "English" : "العربية"}</Txt>
+              <Ionicons name="language" size={16} color="#fff" />
+              <Txt color="#fff" weight="semibold" size={13}>{lang === "ar" ? "English" : "العربية"}</Txt>
             </Row>
           </Pressable>
-          <Pressable onPress={() => router.push("/server")} hitSlop={10}>
-            <Ionicons name="settings-outline" size={20} color={C.muted} />
+          <Pressable onPress={() => router.push("/server")} hitSlop={10} style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="settings-outline" size={19} color="#fff" />
           </Pressable>
         </Row>
-
-        <View style={{ alignItems: "center", marginTop: 36, marginBottom: 28, gap: 14 }}>
-          <View style={{ width: 96, height: 96, alignItems: "center", justifyContent: "center" }}>
-            <View style={{ position: "absolute", width: 130, height: 130, borderRadius: 65, backgroundColor: "rgba(124,58,237,0.18)" }} />
-            <Image source={require("../../assets/logo-white.png")} style={{ width: 84, height: 84 }} resizeMode="contain" />
-          </View>
-          <Row gap={8} style={{ flexDirection: "row" }}>
-            <Txt size={28} bold>Collex</Txt>
-            <View style={{ backgroundColor: C.accentSoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
-              <Txt bold style={{ color: C.accentText }}>HR</Txt>
+        <View style={{ alignItems: "center", marginTop: 26, gap: 12 }}>
+          <Image source={require("../../assets/logo-white.png")} style={{ width: 78, height: 78 }} resizeMode="contain" />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: "#fff", fontSize: 30, fontFamily: F.bold }}>Collex</Text>
+            <View style={{ backgroundColor: "rgba(255,255,255,0.16)", borderRadius: 9, paddingHorizontal: 9, paddingVertical: 2 }}>
+              <Text style={{ color: "#fff", fontFamily: F.bold, fontSize: 15 }}>HR</Text>
             </View>
-          </Row>
+          </View>
         </View>
+      </LinearGradient>
 
-        <Card style={{ gap: 14, padding: 18 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30, marginTop: -46 }} keyboardShouldPersistTaps="handled">
+        <KeyboardAvoidingView behavior="height">
+        <Card style={[{ gap: 14, padding: 20, borderRadius: 26 }, shadow, { shadowOpacity: 0.12 }]}>
           <Txt size={18} bold>{mode === "signin" ? t("signIn") : t("forgotPassword")}</Txt>
           <Txt muted size={13}>{mode === "signin" ? t("signInHint") : t("forgotHint")}</Txt>
           {error && <ErrorBox message={error} />}
@@ -141,12 +145,13 @@ export default function Login() {
           )}
 
           <Pressable onPress={() => { setError(null); setInfo(null); setMode(mode === "signin" ? "forgot" : "signin"); }} hitSlop={8}>
-            <Txt center style={{ color: C.accentText }}>{mode === "signin" ? t("forgotPassword") : t("signIn")}</Txt>
+            <Txt center weight="semibold" color={C.primary}>{mode === "signin" ? t("forgotPassword") : t("signIn")}</Txt>
           </Pressable>
         </Card>
 
-        <Txt center size={12} style={{ color: C.faint, marginTop: 18 }}>{getServer().replace(/^https?:\/\//, "")}</Txt>
-      </KeyboardAvoidingView>
-    </Screen>
+        <Txt center size={12} color={C.faint} style={{ marginTop: 18 }}>{getServer().replace(/^https?:\/\//, "")}</Txt>
+        </KeyboardAvoidingView>
+      </ScrollView>
+    </View>
   );
 }

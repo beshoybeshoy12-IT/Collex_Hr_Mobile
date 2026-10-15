@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { unwrap } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { punch } from "@/lib/punch";
+import { useUnread } from "@/lib/unread";
 import { useApi, useErrorText } from "@/lib/use-api";
-import { Badge, C, Card, ErrorBox, fmtDate, fmtTime, Loading, Notice, Row, Screen, SectionTitle, Txt } from "@/components/ui";
+import { Badge, C, Card, ErrorBox, F, fmtDate, fmtTime, IconTile, Loading, Notice, Row, SectionTitle, shadow, TAB_BAR_SPACE, Txt, type IconName } from "@/components/ui";
 
 type Today = {
   date: string;
@@ -28,40 +31,58 @@ type Today = {
 type Home = {
   today: Today;
   month_summary: Record<string, number>;
-  leave_balances: { id: string; leave_type_name: string; total_remaining: string; total_allocated: string }[];
-  announcements: { id: string; title: string; body: string; is_read: boolean }[];
+  announcements: { id: string; title: string; body: string }[];
   next_holiday: { name: string; date: string } | null;
   celebrations: { type: string; date: string; employee_name: string }[];
   approvals_waiting: { leaves: number; requests: number } | null;
-  unread_notifications: number;
 };
 
-function useClock() {
+const GLASS = { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" };
+
+/** Two initials, Arabic or Latin: first and last word of the name. */
+const initials = (name = "") => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+};
+
+function useNow(ms = 30000) {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 15000);
+    const id = setInterval(() => setNow(new Date()), ms);
     return () => clearInterval(id);
-  }, []);
+  }, [ms]);
   return now;
 }
 
 export default function HomeScreen() {
-  const { t, tc, lang } = useI18n();
-  const { user, deviceStatus } = useAuth();
+  const { t, lang, rtl } = useI18n();
+  const { user, me, deviceStatus } = useAuth();
+  const { unread } = useUnread();
   const router = useRouter();
   const errorText = useErrorText();
-  const now = useClock();
+  const now = useNow();
   const { data, error, loading, refreshing, reload, setData } = useApi<Home>("/me/home/", unwrap);
   const [busy, setBusy] = useState(false);
   const [punchMsg, setPunchMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   const today = data?.today;
+  const rec = today?.record;
   const action: "check-in" | "check-out" | null = today?.can_check_out ? "check-out" : today?.can_check_in ? "check-in" : null;
+  const complete = !!today?.checked_out && !action;
+
+  // worked time: until check-out, or until now while still at work
+  const worked = (() => {
+    if (!rec?.first_check_in) return null;
+    const end = rec.last_check_out && today?.checked_out ? new Date(rec.last_check_out) : now;
+    const mins = Math.max(0, Math.round((end.getTime() - new Date(rec.first_check_in).getTime()) / 60000));
+    return { h: Math.floor(mins / 60), m: mins % 60 };
+  })();
 
   const doPunch = async () => {
-    if (!action) return;
+    if (!action || busy) return;
     setBusy(true);
-    setPunchMsg({ text: t("locating"), ok: true });
+    setPunchMsg(null);
     try {
       const res = await punch(action);
       setData((d) => (d ? { ...d, today: res.today } : d));
@@ -74,7 +95,7 @@ export default function HomeScreen() {
     }
   };
 
-  const status = (() => {
+  const dayNote = (() => {
     if (!today) return null;
     if (today.attendance_exempt) return t("attendanceExempt");
     if (today.holiday) return `${t("holidayToday")}: ${today.holiday.name}`;
@@ -85,152 +106,177 @@ export default function HomeScreen() {
     return null;
   })();
 
+  const name = user?.full_name ?? "";
+  const emp = me?.employee;
+  const waiting = data?.approvals_waiting ? data.approvals_waiting.leaves + data.approvals_waiting.requests : 0;
   const m = data?.month_summary;
-  const hour = now.getHours();
-  const greeting = lang === "ar" ? (hour < 12 ? "صباح الخير" : "مساء الخير") : hour < 12 ? "Good morning" : "Good evening";
+
+  const punchTitle = busy ? t("locating") : complete ? t("dayCompleteTitle") : action === "check-out" ? t("punchOutTitle") : action === "check-in" ? t("punchInTitle") : t("noPunchToday");
+  const punchHint = complete ? t("dayCompleteHint") : action === "check-out" ? t("punchOutHint") : action === "check-in" ? t("punchInHint") : dayNote ?? "";
+
+  const quick: { icon: IconName; label: string; bg: string; color: string; to: string }[] = [
+    { icon: "umbrella-outline", label: t("qaLeave"), bg: "#e3f6ee", color: "#12a36b", to: "/new-leave" },
+    { icon: "exit-outline", label: t("qaPermission"), bg: "#fdf1de", color: "#e38a0c", to: "/new-request?type=PERMISSION" },
+    { icon: "briefcase-outline", label: t("qaMissions"), bg: "#e8eefc", color: "#1f4fd1", to: "/requests?type=MISSION" },
+    { icon: "documents-outline", label: t("qaOtherRequests"), bg: "#f3e8fd", color: "#8b3fd9", to: "/requests" },
+  ];
 
   return (
-    <Screen refreshing={refreshing} onRefresh={reload}>
-      <Row gap={12}>
-        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-          {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 46, height: 46 }} /> : <Txt bold style={{ color: C.accentText }}>{(user?.first_name?.[0] ?? "") + (user?.last_name?.[0] ?? "")}</Txt>}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt muted size={13}>{greeting}</Txt>
-          <Txt bold size={18}>{user?.full_name}</Txt>
-        </View>
-        <Pressable onPress={() => router.push("/notifications")} hitSlop={10}>
-          <Ionicons name="notifications-outline" size={24} color={C.text} />
-          {!!data?.unread_notifications && <View style={{ position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger }} />}
-        </Pressable>
-      </Row>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={["top", "left", "right"]}>
+      <ScrollView
+        contentContainerStyle={{ padding: 14, gap: 16, paddingBottom: TAB_BAR_SPACE + 16 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={C.primary} colors={[C.primary]} />}
+      >
+        {/* hero */}
+        <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: 34, padding: 18, gap: 16, overflow: "hidden" }, shadow, { shadowOpacity: 0.25 }]}>
+          <View style={{ position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: "rgba(255,255,255,0.06)", top: -70, [rtl ? "left" : "right"]: -60 }} />
+          <View style={{ position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(255,255,255,0.05)", bottom: -60, [rtl ? "right" : "left"]: -50 }} />
 
-      {deviceStatus === "PENDING" && <Notice text={t("e_DEVICE_NOT_APPROVED")} tone="warning" icon="phone-portrait-outline" />}
-      {deviceStatus === "BLOCKED" && <Notice text={t("e_DEVICE_BLOCKED")} tone="danger" icon="ban" />}
-      {error && !data && <ErrorBox message={error} onRetry={reload} />}
-      {loading && !data && <Loading />}
-
-      {today && (
-        <Card style={{ alignItems: "center", paddingVertical: 22, gap: 14, backgroundColor: "#0d1430" }}>
-          <Txt muted center>{fmtDate(today.date, lang)}</Txt>
-          <Txt center bold size={40} style={{ letterSpacing: 1 }}>{fmtTime(now.toISOString())}</Txt>
-          {today.shift && (
-            <Badge tone="accent" label={`${t("shift")}: ${today.shift.name} · ${fmtTime(today.shift.start)} - ${fmtTime(today.shift.end)}`} />
-          )}
-          {status && <Txt center style={{ color: C.accentText }}>{status}</Txt>}
-
-          {action ? (
-            <Pressable
-              onPress={doPunch}
-              disabled={busy}
-              style={({ pressed }) => ({
-                width: 168, height: 168, borderRadius: 84, alignItems: "center", justifyContent: "center",
-                backgroundColor: action === "check-in" ? C.accent : "#be123c",
-                opacity: busy ? 0.7 : pressed ? 0.85 : 1,
-                borderWidth: 8, borderColor: action === "check-in" ? "rgba(124,58,237,0.35)" : "rgba(190,18,60,0.35)",
-              })}
-            >
-              <Ionicons name={busy ? "locate" : "finger-print"} size={54} color="#fff" />
-              <Txt center bold size={16} style={{ color: "#fff", marginTop: 6 }}>{action === "check-in" ? t("checkIn") : t("checkOut")}</Txt>
+          <Row style={{ justifyContent: "space-between" }}>
+            <View style={[GLASS, { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7 }]}>
+              <Txt weight="semibold" color="#fff" size={15}>{now.getHours() < 12 ? t("goodMorning") : t("goodEvening")}</Txt>
+            </View>
+            <Pressable onPress={() => router.push("/notifications")} hitSlop={10} style={[GLASS, { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" }]}>
+              <Ionicons name="notifications-outline" size={22} color="#fff" />
+              {unread > 0 && <View style={{ position: "absolute", top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: "#ff5a6a", borderWidth: 1.5, borderColor: C.heroTo }} />}
             </Pressable>
-          ) : (
-            today.checked_out && <Txt center bold style={{ color: "#6ee7b7" }}>{t("dayDone")}</Txt>
-          )}
-
-          <Row gap={18} style={{ justifyContent: "center" }}>
-            {today.record?.first_check_in && <Txt muted size={13}>{t("checkedInAt")} {fmtTime(today.record.first_check_in)}</Txt>}
-            {today.record?.last_check_out && <Txt muted size={13}>{t("checkedOutAt")} {fmtTime(today.record.last_check_out)}</Txt>}
           </Row>
-          {punchMsg && <Notice text={punchMsg.text} tone={punchMsg.ok ? "success" : "danger"} icon={punchMsg.ok ? "checkmark-circle" : "alert-circle"} />}
-        </Card>
-      )}
 
-      {data?.approvals_waiting && data.approvals_waiting.leaves + data.approvals_waiting.requests > 0 && (
-        <Card onPress={() => router.push("/approvals")} style={{ borderColor: "rgba(245,158,11,0.35)" }}>
-          <Row>
-            <Ionicons name="checkmark-done-circle" size={24} color={C.warning} />
-            <Txt bold style={{ flex: 1 }}>{t("approvalsWaiting")}</Txt>
-            <Badge tone="warning" label={String(data.approvals_waiting.leaves + data.approvals_waiting.requests)} />
+          <Row gap={14} style={{ alignItems: "flex-start" }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt bold size={24} color="#fff" numberOfLines={2}>{name}</Txt>
+              {!!emp?.designation_title && <Txt size={15} color="rgba(255,255,255,0.85)">{emp.designation_title}</Txt>}
+              {!!emp?.department_name && <Txt size={13} color="rgba(255,255,255,0.65)">{emp.department_name}</Txt>}
+            </View>
+            <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: "#cfe3ff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+              {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 64, height: 64 }} /> : <Txt bold size={22} color={C.primaryDark}>{initials(name)}</Txt>}
+            </View>
           </Row>
-        </Card>
-      )}
 
-      {m && (
-        <>
-          <SectionTitle>{t("thisMonth")}</SectionTitle>
-          <Row gap={10}>
-            <Stat label={t("presentDays")} value={m.present_days} color="#6ee7b7" />
-            <Stat label={t("lateDays")} value={m.late_days} color="#fcd34d" />
-            <Stat label={t("absentDays")} value={m.absent_days} color="#fca5a5" />
-            <Stat label={t("workHours")} value={Math.round(m.total_work_hours ?? 0)} color={C.accentText} />
-          </Row>
-        </>
-      )}
-
-      {!!data?.leave_balances?.length && (
-        <>
-          <SectionTitle right={<Pressable onPress={() => router.push("/new-leave")}><Txt style={{ color: C.accentText }}>{t("newLeave")}</Txt></Pressable>}>{t("leaveBalances")}</SectionTitle>
-          <Card style={{ gap: 12 }}>
-            {data.leave_balances.filter((b) => Number(b.total_allocated) > 0).slice(0, 5).map((b) => {
-              const pct = Math.max(0, Math.min(1, Number(b.total_remaining) / Number(b.total_allocated)));
-              return (
-                <View key={b.id} style={{ gap: 6 }}>
-                  <Row>
-                    <Txt style={{ flex: 1 }}>{b.leave_type_name}</Txt>
-                    <Txt muted size={13}>{Number(b.total_remaining)} / {Number(b.total_allocated)} {t("days")}</Txt>
-                  </Row>
-                  <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.06)", flexDirection: lang === "ar" ? "row-reverse" : "row" }}>
-                    <View style={{ width: `${pct * 100}%`, borderRadius: 3, backgroundColor: C.accent }} />
-                  </View>
-                </View>
-              );
-            })}
-          </Card>
-        </>
-      )}
-
-      {!!data?.announcements?.length && (
-        <>
-          <SectionTitle>{t("announcements")}</SectionTitle>
-          {data.announcements.slice(0, 3).map((a) => (
-            <Card key={a.id}>
-              <Row>
-                <Ionicons name="megaphone-outline" size={18} color={C.accentText} />
-                <Txt bold style={{ flex: 1 }}>{a.title}</Txt>
+          <View style={[GLASS, { borderRadius: 24, padding: 12, gap: 10 }]}>
+            <Row gap={10}>
+              <TimeTile label={t("checkInLabel")} value={fmtTime(rec?.first_check_in)} />
+              <TimeTile label={t("checkOutLabel")} value={today?.checked_out ? fmtTime(rec?.last_check_out) : "--:--"} />
+            </Row>
+            <View style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 }}>
+              <Row gap={8} style={{ justifyContent: "center" }}>
+                <Ionicons name="time-outline" size={18} color="rgba(255,255,255,0.8)" />
+                <Txt color="rgba(255,255,255,0.8)">{t("workedHours")}:</Txt>
+                <Txt bold color="#fff">
+                  {worked ? `${worked.h} ${t("hoursAnd")} ${worked.m} ${t("minutesWord")}` : "—"}
+                </Txt>
               </Row>
-              <Txt muted size={13} numberOfLines={4}>{a.body}</Txt>
+            </View>
+          </View>
+
+          <Pressable onPress={doPunch} disabled={!action || busy} style={({ pressed }) => [{ backgroundColor: "#fff", borderRadius: 24, padding: 14, opacity: pressed ? 0.9 : 1 }]}>
+            <Row gap={14}>
+              <View style={{ width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: action ? (action === "check-out" ? "#be123c" : C.primary) : "#707784" }}>
+                <Ionicons name={busy ? "locate" : "finger-print"} size={30} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt bold size={18}>{punchTitle}</Txt>
+                {!!punchHint && <Txt muted size={13}>{punchHint}</Txt>}
+              </View>
+              {action && <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={22} color={C.text} />}
+            </Row>
+          </Pressable>
+        </LinearGradient>
+
+        {punchMsg && <Notice text={punchMsg.text} tone={punchMsg.ok ? "success" : "danger"} icon={punchMsg.ok ? "checkmark-circle" : "alert-circle"} />}
+        {deviceStatus === "PENDING" && <Notice text={t("e_DEVICE_NOT_APPROVED")} tone="warning" icon="phone-portrait-outline" />}
+        {deviceStatus === "BLOCKED" && <Notice text={t("e_DEVICE_BLOCKED")} tone="danger" icon="ban" />}
+        {error && !data && <ErrorBox message={error} onRetry={reload} />}
+        {loading && !data && <Loading />}
+
+        {waiting > 0 && (
+          <Card onPress={() => router.push("/approvals")} style={{ borderColor: "#f6d9a8", backgroundColor: "#fffaf0" }}>
+            <Row>
+              <IconTile icon="checkmark-done" bg={C.warningSoft} color={C.warning} size={44} />
+              <Txt weight="semibold" size={15} style={{ flex: 1 }}>{t("approvalsWaiting")}</Txt>
+              <Badge tone="warning" label={String(waiting)} />
+            </Row>
+          </Card>
+        )}
+
+        <SectionTitle>{t("quickActions")}</SectionTitle>
+        <View style={{ flexDirection: rtl ? "row-reverse" : "row", flexWrap: "wrap", gap: 12 }}>
+          {quick.map((q) => (
+            <Card key={q.label} onPress={() => router.push(q.to as never)} style={{ width: "47.5%", paddingVertical: 20, gap: 0 }}>
+              <Row gap={12}>
+                <IconTile icon={q.icon} bg={q.bg} color={q.color} size={50} />
+                <Txt bold size={16} style={{ flex: 1 }}>{q.label}</Txt>
+              </Row>
             </Card>
           ))}
-        </>
-      )}
+        </View>
 
-      {(data?.next_holiday || !!data?.celebrations?.length) && (
-        <Card style={{ gap: 10 }}>
-          {data?.next_holiday && (
-            <Row>
-              <Ionicons name="sunny-outline" size={18} color={C.warning} />
-              <Txt style={{ flex: 1 }}>{t("nextHoliday")}: {data.next_holiday.name}</Txt>
-              <Txt muted size={12}>{fmtDate(data.next_holiday.date, lang)}</Txt>
+        {m && (
+          <>
+            <SectionTitle right={<Pressable onPress={() => router.push("/attendance")}><Txt color={C.primary} weight="semibold">{t("attendance")}</Txt></Pressable>}>{t("thisMonth")}</SectionTitle>
+            <Row gap={10}>
+              <Stat label={t("presentDays")} value={m.present_days} color={C.success} />
+              <Stat label={t("lateDays")} value={m.late_days} color={C.warning} />
+              <Stat label={t("absentDays")} value={m.absent_days} color={C.danger} />
+              <Stat label={t("workHours")} value={Math.round(m.total_work_hours ?? 0)} color={C.primary} />
             </Row>
-          )}
-          {data?.celebrations?.slice(0, 4).map((c, i) => (
-            <Row key={i}>
-              <Ionicons name={c.type === "birthday" ? "gift-outline" : "ribbon-outline"} size={18} color="#f9a8d4" />
-              <Txt style={{ flex: 1 }}>{c.type === "birthday" ? t("birthday") : t("anniversary")}: {c.employee_name}</Txt>
-              <Txt muted size={12}>{fmtDate(c.date, lang)}</Txt>
-            </Row>
-          ))}
-        </Card>
-      )}
-      {today?.record?.status && <Txt muted center size={12}>{tc("st_", today.record.status)}</Txt>}
-    </Screen>
+          </>
+        )}
+
+        {!!data?.announcements?.length && (
+          <>
+            <SectionTitle>{t("announcements")}</SectionTitle>
+            {data.announcements.slice(0, 3).map((a) => (
+              <Card key={a.id}>
+                <Row gap={12} style={{ alignItems: "flex-start" }}>
+                  <IconTile icon="megaphone-outline" size={42} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Txt bold size={15}>{a.title}</Txt>
+                    <Txt muted size={13} numberOfLines={4}>{a.body}</Txt>
+                  </View>
+                </Row>
+              </Card>
+            ))}
+          </>
+        )}
+
+        {(data?.next_holiday || !!data?.celebrations?.length) && (
+          <Card style={{ gap: 12 }}>
+            {data?.next_holiday && (
+              <Row gap={12}>
+                <IconTile icon="sunny-outline" size={38} bg={C.warningSoft} color={C.warning} />
+                <Txt style={{ flex: 1 }}>{t("nextHoliday")}: {data.next_holiday.name}</Txt>
+                <Txt muted size={12}>{fmtDate(data.next_holiday.date, lang)}</Txt>
+              </Row>
+            )}
+            {data?.celebrations?.slice(0, 4).map((c, i) => (
+              <Row key={i} gap={12}>
+                <IconTile icon={c.type === "birthday" ? "gift-outline" : "ribbon-outline"} size={38} bg="#fdeaf3" color="#d63384" />
+                <Txt style={{ flex: 1 }}>{c.type === "birthday" ? t("birthday") : t("anniversary")}: {c.employee_name}</Txt>
+                <Txt muted size={12}>{fmtDate(c.date, lang)}</Txt>
+              </Row>
+            ))}
+          </Card>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function TimeTile({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: "rgba(255,255,255,0.10)", borderRadius: 18, paddingVertical: 12, paddingHorizontal: 16, gap: 2 }}>
+      <Txt size={13} color="rgba(255,255,255,0.75)">{label}</Txt>
+      <Txt size={24} color="#fff" style={{ fontFamily: F.bold, letterSpacing: 0.5 }}>{value}</Txt>
+    </View>
   );
 }
 
 function Stat({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <Card style={{ flex: 1, padding: 12, alignItems: "center", gap: 2 }}>
-      <Txt center bold size={22} style={{ color }}>{String(value ?? 0)}</Txt>
+    <Card style={{ flex: 1, padding: 12, alignItems: "center", gap: 0 }}>
+      <Txt center bold size={22} color={color}>{String(value ?? 0)}</Txt>
       <Txt center muted size={11}>{label}</Txt>
     </Card>
   );
