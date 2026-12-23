@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   Pressable,
   RefreshControl,
@@ -9,6 +10,8 @@ import {
   Text,
   TextInput,
   View,
+  type PressableProps,
+  type StyleProp,
   type TextInputProps,
   type TextProps,
   type ViewStyle,
@@ -17,35 +20,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { useI18n } from "@/lib/i18n";
+import { appliedClock, appliedScheme, C } from "@/lib/theme";
+import { currentLang } from "@/lib/i18n";
 
-/** Light app on a soft blue-grey ground; the brand blue carries the hero and primary actions. */
-export const C = {
-  bg: "#f3f5fb",
-  card: "#ffffff",
-  cardAlt: "#f1f4fa",
-  border: "#e4e8f2",
-  text: "#0f1b3d",
-  muted: "#5b6785",
-  faint: "#94a0bb",
-  primary: "#1f4fd1",
-  primaryDark: "#132f7a",
-  primarySoft: "#e8eefc",
-  primaryText: "#1f4fd1",
-  heroFrom: "#13265f",
-  heroTo: "#2357d6",
-  success: "#12a36b",
-  successSoft: "#e3f6ee",
-  warning: "#e38a0c",
-  warningSoft: "#fdf1de",
-  danger: "#dc3545",
-  dangerSoft: "#fde7ea",
-  info: "#0d8bd6",
-  infoSoft: "#e2f2fc",
-  // kept for screens written against the first palette
-  accent: "#1f4fd1",
-  accentSoft: "#e8eefc",
-  accentText: "#1f4fd1",
-};
+export { C } from "@/lib/theme";
 
 export const F = {
   regular: "IBMPlexSansArabic_400Regular",
@@ -63,6 +41,30 @@ export const shadow = {
 } as const;
 
 export type IconName = keyof typeof Ionicons.glyphMap;
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/**
+ * The app's one press feedback: the element sinks slightly (a spring scale).
+ * Never fades — on Android a half-transparent view lets its elevation shadow show
+ * through as a grey box — and never draws a ripple rectangle.
+ */
+export function Tap({ style, scaleTo = 0.97, children, disabled, onPressIn, onPressOut, ...props }: Omit<PressableProps, "style" | "children"> & { style?: StyleProp<ViewStyle>; scaleTo?: number; children?: React.ReactNode }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const to = (value: number) => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 50, bounciness: value === 1 ? 6 : 0 }).start();
+  return (
+    <AnimatedPressable
+      {...props}
+      disabled={disabled}
+      android_disableSound={false}
+      onPressIn={(e) => { to(scaleTo); onPressIn?.(e); }}
+      onPressOut={(e) => { to(1); onPressOut?.(e); }}
+      style={[style, { transform: [{ scale }] }]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
 
 /** Space tab screens leave under their content for the floating tab bar. */
 export const TAB_BAR_SPACE = 110;
@@ -115,13 +117,13 @@ export function Screen({ children, refreshing, onRefresh, scroll = true, padded 
 }
 
 export function Header({ title, subtitle, onBack, right }: { title: string; subtitle?: string; onBack?: () => void; right?: React.ReactNode }) {
-  const { rtl } = useI18n();
+  const { rtl, t } = useI18n();
   return (
     <Row style={{ marginBottom: 2 }} gap={12}>
       {onBack && (
-        <Pressable onPress={onBack} hitSlop={12} style={s.iconBtn}>
+        <Tap onPress={onBack} hitSlop={12} scaleTo={0.9} style={st().iconBtn} accessibilityRole="button" accessibilityLabel={t("back")}>
           <Ionicons name={rtl ? "chevron-forward" : "chevron-back"} size={22} color={C.text} />
-        </Pressable>
+        </Tap>
       )}
       <View style={{ flex: 1 }}>
         <Txt size={22} bold>{title}</Txt>
@@ -148,11 +150,11 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 export function Card({ children, style, onPress }: { children: React.ReactNode; style?: ViewStyle | ViewStyle[]; onPress?: () => void }) {
   if (onPress)
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [s.card, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }, style]}>
+      <Tap onPress={onPress} scaleTo={0.98} style={[st().card, style]} accessibilityRole="button">
         {children}
-      </Pressable>
+      </Tap>
     );
-  return <View style={[s.card, style]}>{children}</View>;
+  return <View style={[st().card, style]}>{children}</View>;
 }
 
 export function SectionTitle({ children, right }: { children: string; right?: React.ReactNode }) {
@@ -170,12 +172,14 @@ export function Button({ title, onPress, variant = "primary", loading, disabled,
   const bg = { primary: C.primary, outline: "transparent", danger: C.danger, success: C.success, ghost: "transparent", soft: C.primarySoft }[variant];
   const fg = variant === "outline" || variant === "ghost" || variant === "soft" ? C.primary : "#fff";
   return (
-    <Pressable
+    <Tap
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
-        s.button,
-        { backgroundColor: bg, borderWidth: variant === "outline" ? 1.5 : 0, borderColor: C.primary, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 },
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
+      style={[
+        st().button,
+        { backgroundColor: bg, borderWidth: variant === "outline" ? 1.5 : 0, borderColor: C.primary, opacity: disabled ? 0.45 : 1 },
         variant === "primary" && !disabled ? { shadowColor: C.primary, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 } : null,
         style,
       ]}
@@ -188,7 +192,7 @@ export function Button({ title, onPress, variant = "primary", loading, disabled,
           <Text style={{ color: fg, fontFamily: F.bold, fontSize: 15 }}>{title}</Text>
         </Row>
       )}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -202,15 +206,23 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function Input(props: TextInputProps & { ltr?: boolean }) {
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
+
+/** A password field (`secureTextEntry`, or `password` when it can be shown) never takes Arabic characters. */
+export function Input({ password, ...props }: TextInputProps & { ltr?: boolean; password?: boolean }) {
   const { rtl } = useI18n();
   const ltr = props.ltr ?? false;
+  const noArabic = password || props.secureTextEntry;
+  const onChangeText = noArabic && props.onChangeText
+    ? (text: string) => props.onChangeText!(text.replace(ARABIC, ""))
+    : props.onChangeText;
   return (
     <TextInput
       placeholderTextColor={C.faint}
       {...props}
+      onChangeText={onChangeText}
       style={[
-        s.input,
+        st().input,
         { fontFamily: F.regular, textAlign: ltr ? "left" : rtl ? "right" : "left", writingDirection: ltr ? "ltr" : rtl ? "rtl" : "ltr" },
         props.multiline && { minHeight: 96, textAlignVertical: "top" },
         props.style,
@@ -220,17 +232,19 @@ export function Input(props: TextInputProps & { ltr?: boolean }) {
 }
 
 export type Tone = "neutral" | "success" | "warning" | "danger" | "info" | "accent";
-const TONES: Record<Tone, [string, string]> = {
-  neutral: ["#eef1f7", "#56627f"],
-  success: [C.successSoft, "#0b7f52"],
-  warning: [C.warningSoft, "#b26a00"],
-  danger: [C.dangerSoft, "#b42330"],
-  info: [C.infoSoft, "#0a6ea9"],
-  accent: [C.primarySoft, C.primary],
-};
+/** [background, foreground] of a tone in the current theme. */
+export const toneColors = (t: Tone): [string, string] =>
+  ({
+    neutral: [C.neutralSoft, C.neutral],
+    success: [C.successSoft, C.successText],
+    warning: [C.warningSoft, C.warningText],
+    danger: [C.dangerSoft, C.dangerText],
+    info: [C.infoSoft, C.infoText],
+    accent: [C.primarySoft, C.primaryText],
+  })[t] as [string, string];
 
 export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
-  const [bg, fg] = TONES[tone];
+  const [bg, fg] = toneColors(tone);
   return (
     <View style={{ backgroundColor: bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: "flex-start" }}>
       <Text style={{ color: fg, fontSize: 12, fontFamily: F.semibold }}>{label}</Text>
@@ -264,7 +278,7 @@ export function Loading() {
 export function Empty({ text, icon = "file-tray-outline" }: { text: string; icon?: IconName }) {
   return (
     <View style={{ padding: 36, alignItems: "center", gap: 12 }}>
-      <IconTile icon={icon} size={64} bg="#eef1f7" color={C.faint} />
+      <IconTile icon={icon} size={64} bg={C.neutralSoft} color={C.faint} />
       <Txt muted center>{text}</Txt>
     </View>
   );
@@ -273,10 +287,10 @@ export function Empty({ text, icon = "file-tray-outline" }: { text: string; icon
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <Card style={{ borderColor: "#f6c7ce", backgroundColor: C.dangerSoft, gap: 10 }}>
+    <Card style={{ borderColor: C.dangerBorder, backgroundColor: C.dangerSoft, gap: 10 }}>
       <Row>
         <Ionicons name="alert-circle" size={20} color={C.danger} />
-        <Txt style={{ flex: 1 }} color="#9f1d2a">{message}</Txt>
+        <Txt style={{ flex: 1 }} color={C.dangerText}>{message}</Txt>
       </Row>
       {onRetry && <Button title={t("retry")} variant="outline" onPress={onRetry} />}
     </Card>
@@ -284,7 +298,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 }
 
 export function Notice({ text, tone = "info", icon = "information-circle" }: { text: string; tone?: Tone; icon?: IconName }) {
-  const [bg, fg] = TONES[tone];
+  const [bg, fg] = toneColors(tone);
   return (
     <View style={{ backgroundColor: bg, borderRadius: 16, padding: 12 }}>
       <Row>
@@ -298,11 +312,12 @@ export function Notice({ text, tone = "info", icon = "information-circle" }: { t
 /** Tabs inside a screen. */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <Row gap={6} style={{ backgroundColor: "#e9edf6", borderRadius: 16, padding: 4 }}>
+    <Row gap={6} style={{ backgroundColor: C.track, borderRadius: 16, padding: 4 }}>
       {options.map((o) => (
-        <Pressable key={o.value} onPress={() => onChange(o.value)} style={[{ flex: 1, paddingVertical: 10, borderRadius: 12 }, value === o.value && { backgroundColor: C.card, ...shadow, shadowOpacity: 0.06 }]}>
-          <Text style={{ color: value === o.value ? C.primary : C.muted, textAlign: "center", fontFamily: F.semibold }}>{o.label}</Text>
-        </Pressable>
+        <Tap key={o.value} onPress={() => onChange(o.value)} scaleTo={0.96} accessibilityRole="tab" accessibilityState={{ selected: value === o.value }}
+          style={[{ flex: 1, paddingVertical: 10, borderRadius: 12 }, value === o.value && { backgroundColor: C.card, borderWidth: 1, borderColor: C.border }]}>
+          <Text style={{ color: value === o.value ? C.primary : C.muted, textAlign: "center", fontFamily: value === o.value ? F.bold : F.semibold }}>{o.label}</Text>
+        </Tap>
       ))}
     </Row>
   );
@@ -315,19 +330,19 @@ export function Picker<T extends string>({ value, options, onChange, placeholder
   const current = options.find((o) => o.value === value);
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} style={s.input}>
+      <Tap onPress={() => setOpen(true)} scaleTo={0.985} style={[st().input, open && { borderColor: C.primary }]} accessibilityRole="combobox">
         <Row>
           <Txt style={{ flex: 1 }} color={current ? C.text : C.faint}>{current?.label ?? placeholder ?? t("pick")}</Txt>
           <Ionicons name="chevron-down" size={18} color={C.muted} />
         </Row>
-      </Pressable>
+      </Tap>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={s.sheet}>
-            <View style={s.grabber} />
+        <Pressable style={st().backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={st().sheet}>
+            <View style={st().grabber} />
             <ScrollView style={{ maxHeight: 440 }}>
               {options.map((o) => (
-                <Pressable key={o.value} onPress={() => { onChange(o.value); setOpen(false); }} style={({ pressed }) => [s.option, (pressed || o.value === value) && { backgroundColor: C.primarySoft }]}>
+                <Pressable key={o.value} onPress={() => { onChange(o.value); setOpen(false); }} style={({ pressed }) => [st().option, (pressed || o.value === value) && { backgroundColor: C.primarySoft }]}>
                   <Row>
                     <Txt style={{ flex: 1 }} weight={o.value === value ? "semibold" : "regular"} color={o.value === value ? C.primary : C.text}>{o.label}</Txt>
                     {o.value === value && <Ionicons name="checkmark-circle" size={20} color={C.primary} />}
@@ -346,9 +361,9 @@ export function Picker<T extends string>({ value, options, onChange, placeholder
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose}>
-        <Pressable style={[s.sheet, { padding: 18, gap: 12 }]}>
-          <View style={s.grabber} />
+      <Pressable style={st().backdrop} onPress={onClose}>
+        <Pressable style={[st().sheet, { padding: 18, gap: 12 }]}>
+          <View style={st().grabber} />
           {children}
         </Pressable>
       </Pressable>
@@ -373,28 +388,30 @@ export function DateField({ value, onChange, mode = "date", placeholder }: { val
     DateTimePickerAndroid.open({
       value: current,
       mode,
-      is24Hour: true,
+      is24Hour: appliedClock() === "24h",
       onChange: (event, date) => {
         if (event.type === "set" && date) onChange(mode === "date" ? isoDate(date) : hhmm(date));
       },
     });
   };
   return (
-    <Pressable onPress={open} style={s.input}>
+    <Tap onPress={open} scaleTo={0.985} style={st().input} accessibilityRole="button">
       <Row>
-        <Txt style={{ flex: 1 }} color={value ? C.text : C.faint}>{value || placeholder || "—"}</Txt>
+        <Txt style={{ flex: 1 }} color={value ? C.text : C.faint}>{(mode === "time" && value ? fmtTime(value) : value) || placeholder || "—"}</Txt>
         <Ionicons name={mode === "date" ? "calendar-outline" : "time-outline"} size={18} color={C.primary} />
       </Row>
-    </Pressable>
+    </Tap>
   );
 }
 
 export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Pressable onPress={() => onChange(!value)}>
-      <Row>
-        <Ionicons name={value ? "checkbox" : "square-outline"} size={22} color={value ? C.primary : C.faint} />
-        <Txt>{label}</Txt>
+    <Pressable onPress={() => onChange(!value)} hitSlop={6} accessibilityRole="checkbox" accessibilityState={{ checked: value }}>
+      <Row gap={10}>
+        <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: value ? C.primary : C.faint, backgroundColor: value ? C.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
+          {value && <Ionicons name="checkmark" size={15} color="#fff" />}
+        </View>
+        <Txt style={{ flex: 1 }}>{label}</Txt>
       </Row>
     </Pressable>
   );
@@ -403,7 +420,7 @@ export function Toggle({ label, value, onChange }: { label: string; value: boole
 export function ListItem({ icon, title, subtitle, right, onPress, tone, iconColor }: { icon?: IconName; title: string; subtitle?: string; right?: React.ReactNode; onPress?: () => void; tone?: string; iconColor?: string }) {
   const { rtl } = useI18n();
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [s.listItem, pressed && { backgroundColor: C.cardAlt }]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} style={({ pressed }) => [st().listItem, pressed && { backgroundColor: C.cardAlt }]}>
       <Row gap={12}>
         {icon && <IconTile icon={icon} size={42} bg={tone ?? C.primarySoft} color={iconColor ?? C.primary} />}
         <View style={{ flex: 1 }}>
@@ -423,29 +440,49 @@ export function fmtDate(value: string | null | undefined, lang: string, withTime
   if (Number.isNaN(d.getTime())) return value;
   const locale = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   try {
-    return d.toLocaleString(locale, { day: "numeric", month: "short", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) });
+    const day = d.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+    return withTime ? `${day} ${clockTime(d.getHours(), d.getMinutes())}` : day;
   } catch {
-    return withTime ? `${isoDate(d)} ${hhmm(d)}` : isoDate(d);
+    return withTime ? `${isoDate(d)} ${clockTime(d.getHours(), d.getMinutes())}` : isoDate(d);
   }
 }
 
+/** Hours and minutes on the company's clock: 14:30, or 2:30 م / 2:30 PM. */
+export function clockTime(hours: number, minutes: number) {
+  const mm = pad(minutes);
+  if (appliedClock() === "24h") return `${pad(hours)}:${mm}`;
+  const pm = hours >= 12;
+  const suffix = currentLang() === "ar" ? (pm ? "م" : "ص") : pm ? "PM" : "AM";
+  return `${hours % 12 || 12}:${mm} ${suffix}`;
+}
+
+/** A timestamp, or a bare "HH:MM[:SS]" time, on the company's clock. */
 export function fmtTime(value: string | null | undefined) {
   if (!value) return "--:--";
+  const bare = /^(\d{1,2}):(\d{2})/.exec(value);
+  if (bare) return clockTime(Number(bare[1]), Number(bare[2]));
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : hhmm(d);
+  return Number.isNaN(d.getTime()) ? value : clockTime(d.getHours(), d.getMinutes());
 }
 
 export const money = (v: string | number | null | undefined) =>
   v === null || v === undefined || v === "" ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-const s = StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 8, ...shadow, shadowOpacity: 0.05 },
   button: { height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
   input: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 14, paddingHorizontal: 14, minHeight: 50, paddingVertical: 12, color: C.text, fontSize: 15, justifyContent: "center" },
   iconBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.card, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.border },
-  backdrop: { flex: 1, backgroundColor: "rgba(10,20,50,0.45)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: C.backdrop, justifyContent: "flex-end" },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 10, paddingBottom: 28 },
   grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: C.border, alignSelf: "center", marginBottom: 6 },
   option: { paddingVertical: 14, paddingHorizontal: 14, borderRadius: 14 },
   listItem: { paddingVertical: 10, paddingHorizontal: 10, borderRadius: 16 },
 });
+
+/** Styles built from the palette, rebuilt when the theme switches. */
+let cached: { scheme: string; styles: ReturnType<typeof makeStyles> } | null = null;
+const st = () => {
+  if (cached?.scheme !== appliedScheme()) cached = { scheme: appliedScheme(), styles: makeStyles() };
+  return cached.styles;
+};

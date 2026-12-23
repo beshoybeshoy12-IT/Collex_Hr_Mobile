@@ -7,6 +7,8 @@ const KEYS = {
   deviceId: "device.id",
   server: "settings.server",
   lang: "settings.lang",
+  theme: "settings.theme",
+  clock: "settings.clock",
   user: "auth.user",
   lastEmail: "auth.lastEmail",
 } as const;

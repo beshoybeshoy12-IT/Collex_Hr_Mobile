@@ -3,10 +3,10 @@
     "name": "Collex HR",
     "slug": "collex-hr",
     "scheme": "collexhr",
-    "version": "1.1.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#f3f5fb",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.collex.hr",
-      "versionCode": 3,
+      "versionCode": 13,
       "adaptiveIcon": {
         "backgroundColor": "#13265f",
         "foregroundImage": "./assets/android-icon-foreground.png",

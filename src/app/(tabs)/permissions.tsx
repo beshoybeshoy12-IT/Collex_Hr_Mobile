@@ -4,8 +4,10 @@ import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
 import { RequestCard, useCancel, type Req } from "@/components/requests";
 import { Button, Empty, ErrorBox, Loading, PageTitle, Screen, SectionTitle, TAB_BAR_SPACE } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 export default function PermissionsScreen() {
+  useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const items = useApi<Req[]>("/me/requests/?request_type=PERMISSION&page_size=50", (b) => list<Req>(b));

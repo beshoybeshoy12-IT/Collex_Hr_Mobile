@@ -7,11 +7,13 @@ import { accessToken, apiBase, list } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
 import { Button, C, Card, Empty, ErrorBox, Header, Loading, money, Row, Screen, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Payslip = { id: string; year: number; month: number; net_salary: string; gross_salary: string; total_deductions: string };
 type Loan = { id: string; amount: string; remaining_amount?: string; installments?: number; status: string };
 
 export default function Payslips() {
+  useTheme();
   const { t, tc, lang } = useI18n();
   const router = useRouter();
   const slips = useApi<Payslip[]>("/me/payslips/?page_size=24", (b) => list<Payslip>(b));

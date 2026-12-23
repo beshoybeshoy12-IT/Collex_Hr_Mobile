@@ -5,6 +5,7 @@ import { api, unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi, useErrorText } from "@/lib/use-api";
 import { Button, DateField, ErrorBox, Field, Header, Input, Picker, Row, Screen } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Option = { value: string; label: string };
 
@@ -21,6 +22,7 @@ const FIELDS: Record<string, string[]> = {
 };
 
 export default function NewRequest() {
+  useTheme();
   const { t, tc } = useI18n();
   const router = useRouter();
   const errorText = useErrorText();

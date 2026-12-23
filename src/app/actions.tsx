@@ -3,6 +3,7 @@ import { unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
 import { Badge, Card, Empty, ErrorBox, fmtDate, Header, Loading, money, Row, Screen, STATUS_TONE, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Action = {
   id: string; reference: string; action_type: string; status: string; subject: string; action_date: string;
@@ -12,6 +13,7 @@ type Action = {
 
 /** Investigations, penalties, rewards… that HR shared with the employee. */
 export default function Actions() {
+  useTheme();
   const { t, tc, lang } = useI18n();
   const router = useRouter();
   const { data, error, loading, refreshing, reload } = useApi<Action[]>("/me/actions/", (b) => unwrap<Action[]>(b) ?? []);

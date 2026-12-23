@@ -3,9 +3,11 @@ import { useRouter } from "expo-router";
 import { DEFAULT_SERVER, getServer, setServer } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Button, ErrorBox, Field, Header, Input, Notice, Screen } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 /** Where the company server is on the office network (it changes if the PC's IP changes). */
 export default function ServerSettings() {
+  useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const [url, setUrl] = useState(getServer());

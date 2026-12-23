@@ -5,6 +5,7 @@ import { list, unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
 import { Badge, C, Card, Empty, ErrorBox, fmtTime, isoDate, Loading, PageTitle, Row, Screen, STATUS_TONE, TAB_BAR_SPACE, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Rec = {
   id: string;
@@ -17,11 +18,13 @@ type Rec = {
   early_exit_minutes: number;
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  PRESENT: C.success, LATE: C.warning, ABSENT: C.danger, HALF_DAY: C.warning, ON_LEAVE: C.info, ON_MISSION: C.info, HOLIDAY: C.primary, WEEKEND: "#c3cad9",
-};
+const statusColor = (status: string): string =>
+  ({
+  PRESENT: C.success, LATE: C.warning, ABSENT: C.danger, HALF_DAY: C.warning, ON_LEAVE: C.info, ON_MISSION: C.info, HOLIDAY: C.primary, WEEKEND: C.weekend,
+  } as Record<string, string>)[status] ?? C.faint;
 
 export default function AttendanceScreen() {
+  useTheme();
   const { t, tc, lang, rtl } = useI18n();
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -62,7 +65,7 @@ export default function AttendanceScreen() {
           <Tile label={t("absentDays")} value={s.absent_days} color={C.danger} />
           <Tile label={t("leaves")} value={s.leave_days} color={C.info} />
           <Tile label={t("workHours")} value={Math.round(s.total_work_hours ?? 0)} color={C.primary} />
-          <Tile label={t("overtime")} value={Number(Number(s.total_overtime_hours ?? 0).toFixed(1))} color="#8b3fd9" />
+          <Tile label={t("overtime")} value={Number(Number(s.total_overtime_hours ?? 0).toFixed(1))} color={C.purple} />
         </View>
       )}
 
@@ -73,11 +76,11 @@ export default function AttendanceScreen() {
         const d = new Date(`${r.date}T12:00:00`);
         const day = d.toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { weekday: "short" });
         const off = r.status === "WEEKEND" || r.status === "HOLIDAY";
-        const color = STATUS_COLOR[r.status] ?? C.faint;
+        const color = statusColor(r.status);
         return (
           <Card key={r.id} style={{ paddingVertical: 12, opacity: off ? 0.7 : 1 }}>
             <Row gap={12}>
-              <View style={{ width: 54, height: 58, borderRadius: 16, backgroundColor: off ? "#f1f3f8" : C.primarySoft, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 54, height: 58, borderRadius: 16, backgroundColor: off ? C.offDay : C.primarySoft, alignItems: "center", justifyContent: "center" }}>
                 <Txt center bold size={20} color={off ? C.muted : C.primaryDark}>{String(d.getDate())}</Txt>
                 <Txt center size={11} color={C.muted}>{day}</Txt>
               </View>
@@ -91,7 +94,7 @@ export default function AttendanceScreen() {
                   </Row>
                 )}
                 {(r.late_entry_minutes > 0 || r.early_exit_minutes > 0) && (
-                  <Txt size={12} color="#b26a00">
+                  <Txt size={12} color={C.warningText}>
                     {r.late_entry_minutes > 0 ? `${t("late")} ${r.late_entry_minutes} ${t("minutes")}` : ""}
                     {r.late_entry_minutes > 0 && r.early_exit_minutes > 0 ? " · " : ""}
                     {r.early_exit_minutes > 0 ? `${t("earlyExit")} ${r.early_exit_minutes} ${t("minutes")}` : ""}

@@ -10,7 +10,8 @@ import { useI18n } from "@/lib/i18n";
 import { punch } from "@/lib/punch";
 import { useUnread } from "@/lib/unread";
 import { useApi, useErrorText } from "@/lib/use-api";
-import { Badge, C, Card, ErrorBox, F, fmtDate, fmtTime, IconTile, Loading, Notice, Row, SectionTitle, shadow, TAB_BAR_SPACE, Txt, type IconName } from "@/components/ui";
+import { Badge, C, Card, ErrorBox, F, fmtDate, fmtTime, IconTile, Loading, Notice, Row, SectionTitle, shadow, TAB_BAR_SPACE, Tap, Txt, type IconName } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Today = {
   date: string;
@@ -35,6 +36,9 @@ type Home = {
   next_holiday: { name: string; date: string } | null;
   celebrations: { type: string; date: string; employee_name: string }[];
   approvals_waiting: { leaves: number; requests: number } | null;
+  /** acting employee (القائم بالعمل): whom I act for today; colleagues waiting for my answer */
+  acting_for?: { leave: string; name: string; start_date: string; end_date: string }[];
+  covering_pending?: number;
 };
 
 const GLASS = { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" };
@@ -56,6 +60,7 @@ function useNow(ms = 30000) {
 }
 
 export default function HomeScreen() {
+  useTheme();
   const { t, lang, rtl } = useI18n();
   const { user, me, deviceStatus } = useAuth();
   const { unread } = useUnread();
@@ -115,10 +120,10 @@ export default function HomeScreen() {
   const punchHint = complete ? t("dayCompleteHint") : action === "check-out" ? t("punchOutHint") : action === "check-in" ? t("punchInHint") : dayNote ?? "";
 
   const quick: { icon: IconName; label: string; bg: string; color: string; to: string }[] = [
-    { icon: "umbrella-outline", label: t("qaLeave"), bg: "#e3f6ee", color: "#12a36b", to: "/new-leave" },
-    { icon: "exit-outline", label: t("qaPermission"), bg: "#fdf1de", color: "#e38a0c", to: "/new-request?type=PERMISSION" },
-    { icon: "briefcase-outline", label: t("qaMissions"), bg: "#e8eefc", color: "#1f4fd1", to: "/requests?type=MISSION" },
-    { icon: "documents-outline", label: t("qaOtherRequests"), bg: "#f3e8fd", color: "#8b3fd9", to: "/requests" },
+    { icon: "umbrella-outline", label: t("qaLeave"), bg: C.successSoft, color: C.success, to: "/new-leave" },
+    { icon: "exit-outline", label: t("qaPermission"), bg: C.warningSoft, color: C.warning, to: "/new-request?type=PERMISSION" },
+    { icon: "briefcase-outline", label: t("qaMissions"), bg: C.primarySoft, color: C.primary, to: "/requests?type=MISSION" },
+    { icon: "documents-outline", label: t("qaOtherRequests"), bg: C.purpleSoft, color: C.purple, to: "/requests" },
   ];
 
   return (
@@ -137,10 +142,10 @@ export default function HomeScreen() {
             <View style={[GLASS, { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7 }]}>
               <Txt weight="semibold" color="#fff" size={15}>{now.getHours() < 12 ? t("goodMorning") : t("goodEvening")}</Txt>
             </View>
-            <Pressable onPress={() => router.push("/notifications")} hitSlop={10} style={[GLASS, { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" }]}>
+            <Tap onPress={() => router.push("/notifications")} hitSlop={10} scaleTo={0.9} accessibilityRole="button" accessibilityLabel={t("notifications")} style={[GLASS, { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" }]}>
               <Ionicons name="notifications-outline" size={22} color="#fff" />
               {unread > 0 && <View style={{ position: "absolute", top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: "#ff5a6a", borderWidth: 1.5, borderColor: C.heroTo }} />}
-            </Pressable>
+            </Tap>
           </Row>
 
           <Row gap={14} style={{ alignItems: "flex-start" }}>
@@ -149,8 +154,8 @@ export default function HomeScreen() {
               {!!emp?.designation_title && <Txt size={15} color="rgba(255,255,255,0.85)">{emp.designation_title}</Txt>}
               {!!emp?.department_name && <Txt size={13} color="rgba(255,255,255,0.65)">{emp.department_name}</Txt>}
             </View>
-            <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: "#cfe3ff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-              {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 64, height: 64 }} /> : <Txt bold size={22} color={C.primaryDark}>{initials(name)}</Txt>}
+            <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: C.avatar, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+              {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 64, height: 64 }} /> : <Txt bold size={22} color={C.avatarText}>{initials(name)}</Txt>}
             </View>
           </Row>
 
@@ -170,7 +175,7 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <Pressable onPress={doPunch} disabled={!action || busy} style={({ pressed }) => [{ backgroundColor: "#fff", borderRadius: 24, padding: 14, opacity: pressed ? 0.9 : 1 }]}>
+          <Tap onPress={doPunch} disabled={!action || busy} accessibilityRole="button" accessibilityLabel={punchTitle} style={{ backgroundColor: C.card, borderRadius: 24, padding: 14 }}>
             <Row gap={14}>
               <View style={{ width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: action ? (action === "check-out" ? "#be123c" : C.primary) : "#707784" }}>
                 <Ionicons name={busy ? "locate" : "finger-print"} size={30} color="#fff" />
@@ -181,17 +186,48 @@ export default function HomeScreen() {
               </View>
               {action && <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={22} color={C.text} />}
             </Row>
-          </Pressable>
+          </Tap>
         </LinearGradient>
 
         {punchMsg && <Notice text={punchMsg.text} tone={punchMsg.ok ? "success" : "danger"} icon={punchMsg.ok ? "checkmark-circle" : "alert-circle"} />}
-        {deviceStatus === "PENDING" && <Notice text={t("e_DEVICE_NOT_APPROVED")} tone="warning" icon="phone-portrait-outline" />}
+        {deviceStatus === "PENDING" && (
+          <Card onPress={() => router.push("/activate-device")} style={{ borderColor: C.warningBorder, backgroundColor: C.warningCard }}>
+            <Row>
+              <IconTile icon="phone-portrait-outline" bg={C.warningSoft} color={C.warning} size={44} />
+              <View style={{ flex: 1 }}>
+                <Txt weight="semibold" size={15}>{t("activateDeviceTitle")}</Txt>
+                <Txt muted size={12}>{t("activateDeviceCard")}</Txt>
+              </View>
+              <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={C.muted} />
+            </Row>
+          </Card>
+        )}
         {deviceStatus === "BLOCKED" && <Notice text={t("e_DEVICE_BLOCKED")} tone="danger" icon="ban" />}
         {error && !data && <ErrorBox message={error} onRetry={reload} />}
         {loading && !data && <Loading />}
 
+        {!!data?.covering_pending && (
+          <Card onPress={() => router.push("/covering")} style={{ borderColor: C.primary }}>
+            <Row>
+              <IconTile icon="people-outline" bg={C.primarySoft} color={C.primary} size={44} />
+              <Txt weight="semibold" size={15} style={{ flex: 1 }}>{t("coveringAskedHome")}</Txt>
+              <Badge tone="accent" label={String(data.covering_pending)} />
+            </Row>
+          </Card>
+        )}
+        {data?.acting_for?.map((a) => (
+          <Card key={a.leave} onPress={() => router.push("/covering")}>
+            <Row>
+              <IconTile icon="shield-checkmark-outline" bg={C.primarySoft} color={C.primary} size={44} />
+              <View style={{ flex: 1 }}>
+                <Txt weight="semibold" size={15}>{t("actingForName").replace("{name}", a.name)}</Txt>
+                <Txt muted size={12}>{t("actingUntil").replace("{date}", fmtDate(a.end_date, lang))}</Txt>
+              </View>
+            </Row>
+          </Card>
+        ))}
         {waiting > 0 && (
-          <Card onPress={() => router.push("/approvals")} style={{ borderColor: "#f6d9a8", backgroundColor: "#fffaf0" }}>
+          <Card onPress={() => router.push("/approvals")} style={{ borderColor: C.warningBorder, backgroundColor: C.warningCard }}>
             <Row>
               <IconTile icon="checkmark-done" bg={C.warningSoft} color={C.warning} size={44} />
               <Txt weight="semibold" size={15} style={{ flex: 1 }}>{t("approvalsWaiting")}</Txt>
@@ -252,7 +288,7 @@ export default function HomeScreen() {
             )}
             {data?.celebrations?.slice(0, 4).map((c, i) => (
               <Row key={i} gap={12}>
-                <IconTile icon={c.type === "birthday" ? "gift-outline" : "ribbon-outline"} size={38} bg="#fdeaf3" color="#d63384" />
+                <IconTile icon={c.type === "birthday" ? "gift-outline" : "ribbon-outline"} size={38} bg={C.pinkSoft} color={C.pink} />
                 <Txt style={{ flex: 1 }}>{c.type === "birthday" ? t("birthday") : t("anniversary")}: {c.employee_name}</Txt>
                 <Txt muted size={12}>{fmtDate(c.date, lang)}</Txt>
               </Row>

@@ -8,8 +8,10 @@ import { appVersion } from "@/lib/device";
 import { useI18n, type Lang } from "@/lib/i18n";
 import { useUnread } from "@/lib/unread";
 import { Badge, Button, C, Card, fmtDate, ListItem, PageTitle, Row, Screen, Segmented, SectionTitle, Sheet, TAB_BAR_SPACE, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 export default function AccountScreen() {
+  const theme = useTheme();
   const { t, lang, setLang } = useI18n();
   const { user, me, signOut, canApprove } = useAuth();
   const { unread } = useUnread();
@@ -30,8 +32,8 @@ export default function AccountScreen() {
 
       <LinearGradient colors={[C.heroFrom, C.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 28, padding: 18, gap: 14 }}>
         <Row gap={14}>
-          <View style={{ width: 60, height: 60, borderRadius: 20, backgroundColor: "#cfe3ff", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-            {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 60, height: 60 }} /> : <Txt bold size={20} color={C.primaryDark}>{initials.toUpperCase()}</Txt>}
+          <View style={{ width: 60, height: 60, borderRadius: 20, backgroundColor: C.avatar, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+            {user?.avatar ? <Image source={{ uri: user.avatar }} style={{ width: 60, height: 60 }} /> : <Txt bold size={20} color={C.avatarText}>{initials.toUpperCase()}</Txt>}
           </View>
           <View style={{ flex: 1 }}>
             <Txt bold size={19} color="#fff">{user?.full_name}</Txt>
@@ -40,9 +42,10 @@ export default function AccountScreen() {
         </Row>
         {e && (
           <View style={{ backgroundColor: "rgba(255,255,255,0.10)", borderRadius: 18, padding: 12, gap: 8 }}>
-            <Info label={t("employeeCode")} value={e.employee_id} />
+            <Info label={t("employeeCode")} value={e.employee_code ?? e.employee_id} />
             <Info label={t("department")} value={e.department_name} />
             <Info label={t("designation")} value={e.designation_title} />
+            {!!e.headed_units?.length && <Info label={t("heads")} value={e.headed_units.map((u: { name: string }) => u.name).join("، ")} />}
             {me?.manager && <Info label={t("manager")} value={me.manager.name} />}
             <Info label={t("joined")} value={fmtDate(e.date_of_joining, lang)} />
           </View>
@@ -54,8 +57,8 @@ export default function AccountScreen() {
         <ListItem icon="notifications-outline" title={t("notifications")} onPress={() => router.push("/notifications")} right={unread > 0 ? <Badge tone="danger" label={String(unread)} /> : undefined} />
         {canApprove && <ListItem icon="checkmark-done-outline" title={t("approvals")} tone={C.warningSoft} iconColor={C.warning} onPress={() => router.push("/approvals")} />}
         <ListItem icon="wallet-outline" title={t("payslips")} tone={C.successSoft} iconColor={C.success} onPress={() => router.push("/payslips")} />
-        <ListItem icon="documents-outline" title={t("otherRequestsTitle")} tone="#f3e8fd" iconColor="#8b3fd9" onPress={() => router.push("/requests")} />
-        <ListItem icon="briefcase-outline" title={t("myActions")} tone="#eef1f7" iconColor="#56627f" onPress={() => router.push("/actions")} />
+        <ListItem icon="documents-outline" title={t("otherRequestsTitle")} tone={C.purpleSoft} iconColor={C.purple} onPress={() => router.push("/requests")} />
+        <ListItem icon="briefcase-outline" title={t("myActions")} tone={C.neutralSoft} iconColor={C.neutral} onPress={() => router.push("/actions")} />
         <ListItem icon="phone-portrait-outline" title={t("myDevices")} tone={C.infoSoft} iconColor={C.info} onPress={() => router.push("/devices")} />
       </Card>
 
@@ -63,6 +66,12 @@ export default function AccountScreen() {
       <Card style={{ gap: 12 }}>
         <Txt weight="semibold">{t("language")}</Txt>
         <Segmented value={lang} onChange={changeLang} options={[{ value: "ar", label: "العربية" }, { value: "en", label: "English" }]} />
+        <Txt weight="semibold">{t("appearance")}</Txt>
+        <Segmented
+          value={theme.mode}
+          onChange={theme.setMode}
+          options={[{ value: "light", label: t("themeLight") }, { value: "dark", label: t("themeDark") }, { value: "system", label: t("themeSystem") }]}
+        />
       </Card>
       <Card style={{ padding: 6, gap: 0 }}>
         <ListItem icon="key-outline" title={t("changePassword")} onPress={() => router.push("/change-password")} />

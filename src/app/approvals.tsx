@@ -4,7 +4,8 @@ import { useRouter } from "expo-router";
 import { api, unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi, useErrorText } from "@/lib/use-api";
-import { Badge, Button, Card, Empty, ErrorBox, fmtDate, Header, Input, Loading, money, Row, Screen, Txt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, fmtDate, fmtTime, Header, Input, Loading, money, Row, Screen, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Item = {
   id: string; employee_name: string; status: string; start_date: string | null; end_date: string | null; reason: string;
@@ -15,6 +16,7 @@ type Inbox = { leaves: Item[]; requests: Item[] };
 
 /** Managers approve their team from the app (the web is HR only). */
 export default function Approvals() {
+  useTheme();
   const { t, tc, lang } = useI18n();
   const router = useRouter();
   const errorText = useErrorText();
@@ -49,7 +51,7 @@ export default function Approvals() {
         <Txt muted size={13}>
           {fmtDate(item.start_date, lang)}{item.end_date && item.end_date !== item.start_date ? ` - ${fmtDate(item.end_date, lang)}` : ""}
           {item.total_days ? ` · ${Number(item.total_days)} ${t("days")}` : ""}
-          {item.from_time ? ` · ${item.from_time.slice(0, 5)} - ${(item.to_time ?? "").slice(0, 5)}` : ""}
+          {item.from_time ? ` · ${fmtTime(item.from_time)} - ${fmtTime(item.to_time)}` : ""}
         </Txt>
       )}
       {item.permission_kind && <Txt muted size={13}>{tc("pk_", item.permission_kind)}</Txt>}

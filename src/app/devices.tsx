@@ -4,14 +4,18 @@ import { unwrap } from "@/lib/api";
 import { deviceId } from "@/lib/device";
 import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
-import { Badge, Card, Empty, ErrorBox, fmtDate, Header, Loading, Row, Screen, STATUS_TONE, Txt } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { Badge, Button, Card, Empty, ErrorBox, fmtDate, Header, Loading, Row, Screen, STATUS_TONE, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Device = { id: string; device_id: string; device_model: string; os_version: string; status: string; created_at: string };
 
 export default function Devices() {
+  useTheme();
   const { t, tc, lang } = useI18n();
   const router = useRouter();
   const [mine, setMine] = useState<string | null>(null);
+  const { deviceStatus } = useAuth();
   const { data, error, loading, refreshing, reload } = useApi<Device[]>("/me/devices/", (b) => unwrap<Device[]>(b) ?? []);
   useEffect(() => { deviceId().then(setMine); }, []);
 
@@ -19,6 +23,7 @@ export default function Devices() {
     <Screen refreshing={refreshing} onRefresh={reload}>
       <Header title={t("myDevices")} onBack={() => router.back()} />
       {error && <ErrorBox message={error} onRetry={reload} />}
+      {deviceStatus === "PENDING" && <Button title={t("activateDeviceTitle")} icon="key-outline" onPress={() => router.push("/activate-device")} />}
       {loading && !data && <Loading />}
       {data?.length === 0 && <Empty text={t("nothingHere")} icon="phone-portrait-outline" />}
       {data?.map((d) => (

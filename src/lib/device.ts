@@ -19,19 +19,23 @@ export async function deviceId(): Promise<string> {
 
 export const appVersion = () => Application.nativeApplicationVersion ?? "1.0.0";
 
+/** This phone, as the server records it. */
+export async function deviceInfo() {
+  return {
+    device_id: await deviceId(),
+    platform: Platform.OS === "ios" ? "IOS" : "ANDROID",
+    device_model: [Device.manufacturer, Device.modelName].filter(Boolean).join(" ").slice(0, 100),
+    os_version: `${Platform.OS === "ios" ? "iOS" : "Android"} ${Device.osVersion ?? ""}`.trim(),
+    app_version: appVersion(),
+  };
+}
+
 /** Called after every sign-in; the first phone of an employee is approved automatically. */
 export async function registerDevice(): Promise<DeviceStatus | null> {
   try {
     const body = await api("/me/devices/register/", {
       method: "POST",
-      body: {
-        device_id: await deviceId(),
-        platform: Platform.OS === "ios" ? "IOS" : "ANDROID",
-        device_model: [Device.manufacturer, Device.modelName].filter(Boolean).join(" ").slice(0, 100),
-        os_version: `${Platform.OS === "ios" ? "iOS" : "Android"} ${Device.osVersion ?? ""}`.trim(),
-        app_version: appVersion(),
-        fcm_token: "",
-      },
+      body: { ...(await deviceInfo()), fcm_token: "" },
     });
     return unwrap<{ status: DeviceStatus }>(body)?.status ?? null;
   } catch {

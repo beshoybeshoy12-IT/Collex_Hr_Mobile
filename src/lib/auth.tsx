@@ -33,6 +33,8 @@ type Ctx = {
   me: Me | null;
   deviceStatus: DeviceStatus | null;
   signIn: (email: string, password: string) => Promise<User>;
+  /** ask the server again whether this phone is approved (after binding it with the code) */
+  refreshDevice: () => Promise<void>;
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
   setUser: (u: User) => void;
@@ -83,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     await setTokens(body.access, body.refresh);
     setUser(body.user);
-    setItem("lastEmail", body.user.email);
+    setItem("lastEmail", email.trim()); // what they typed: e-mail, mobile or code
     setItem("user", JSON.stringify(body.user));
     if (!body.user.must_change_password) {
       reload().catch(() => {});
@@ -91,6 +93,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     return body.user;
   }, [reload]);
+
+  const refreshDevice = useCallback(async () => {
+    setDeviceStatus(await registerDevice());
+  }, []);
 
   const signOut = useCallback(async () => {
     try {
@@ -113,12 +119,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       me,
       deviceStatus,
       signIn,
+      refreshDevice,
       signOut,
       reload,
       setUser,
-      canApprove: perms.some((p) => ["team.approve", "leaves.approve", "requests.approve"].includes(p)),
+      canApprove: perms.some((p) => ["team.members.approve", "leaves.requests.approve", "requests.all.approve", "team.approve", "leaves.approve", "requests.approve"].includes(p)),
     };
-  }, [ready, user, me, deviceStatus, signIn, signOut, reload]);
+  }, [ready, user, me, deviceStatus, signIn, refreshDevice, signOut, reload]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

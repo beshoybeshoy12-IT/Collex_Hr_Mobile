@@ -2,14 +2,15 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import { api, setTokens, unwrap } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { registerDevice } from "@/lib/device";
 import { useI18n } from "@/lib/i18n";
 import { useErrorText } from "@/lib/use-api";
 import { Button, ErrorBox, Field, Header, Input, Notice, Screen } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 export default function ChangePassword() {
+  useTheme();
   const { t } = useI18n();
-  const { user, setUser, reload, signOut } = useAuth();
+  const { user, setUser, reload, signOut, refreshDevice } = useAuth();
   const router = useRouter();
   const errorText = useErrorText();
   const forced = !!user?.must_change_password;
@@ -30,8 +31,10 @@ export default function ChangePassword() {
       if (data?.access && data?.refresh) await setTokens(data.access, data.refresh);
       if (user) setUser({ ...user, must_change_password: false });
       await reload().catch(() => {});
-      await registerDevice();
-      if (!forced) router.back();
+      await refreshDevice();
+      // done: leave the page (a forced change continues into the app; the home screen asks for the phone code)
+      if (forced) router.replace("/");
+      else router.back();
     } catch (e) {
       setError(errorText(e));
     } finally {

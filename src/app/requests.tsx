@@ -4,9 +4,11 @@ import { useI18n } from "@/lib/i18n";
 import { useApi } from "@/lib/use-api";
 import { RequestCard, useCancel, type Req } from "@/components/requests";
 import { Button, Empty, ErrorBox, Header, Loading, Screen } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 /** Requests of one type (`?type=MISSION`), or every request except permissions. */
 export default function RequestsList() {
+  useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const { type } = useLocalSearchParams<{ type?: string }>();

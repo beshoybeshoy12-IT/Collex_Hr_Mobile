@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { useUnread } from "@/lib/unread";
 import { useApi } from "@/lib/use-api";
 import { C, Card, Empty, ErrorBox, fmtDate, Header, Loading, Row, Screen, Txt, type IconName } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Notification = { id: string; title: string; message: string; category: string; is_read: boolean; data: Record<string, string>; created_at: string };
 
@@ -20,6 +21,8 @@ function target(n: Notification): string | null {
   switch (n.data?.type) {
     case "leave_request":
       return n.data.action === "approve" ? "/approvals" : "/leaves";
+    case "leave_substitute":
+      return "/covering";
     case "hr_request":
       return n.data.action === "approve" ? "/approvals" : n.data.request_type === "PERMISSION" ? "/permissions" : "/requests";
     case "payslip":
@@ -40,6 +43,7 @@ function target(n: Notification): string | null {
 }
 
 export default function NotificationsScreen() {
+  useTheme();
   const { t, lang } = useI18n();
   const router = useRouter();
   const { refresh: refreshUnread, clear } = useUnread();
@@ -78,7 +82,7 @@ export default function NotificationsScreen() {
       {loading && !data && <Loading />}
       {data?.length === 0 && <Empty text={t("noNotifications")} icon="notifications-off-outline" />}
       {data?.map((n) => (
-        <Card key={n.id} onPress={() => open(n)} style={{ paddingVertical: 12, borderColor: n.is_read ? C.border : "#bfd0f7", backgroundColor: n.is_read ? C.card : "#f7f9ff" }}>
+        <Card key={n.id} onPress={() => open(n)} style={{ paddingVertical: 12, borderColor: n.is_read ? C.border : C.unreadBorder, backgroundColor: n.is_read ? C.card : C.unreadBg }}>
           <Row gap={12} style={{ alignItems: "flex-start" }}>
             <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}>
               <Ionicons name={ICONS[n.category] ?? "notifications-outline"} size={20} color={C.primary} />

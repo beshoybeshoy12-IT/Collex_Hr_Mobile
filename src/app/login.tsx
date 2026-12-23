@@ -10,10 +10,12 @@ import { useI18n } from "@/lib/i18n";
 import { getItem } from "@/lib/storage";
 import { useErrorText } from "@/lib/use-api";
 import { Button, C, Card, ErrorBox, F, Field, Input, Notice, Row, shadow, Txt } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 type Mode = "signin" | "forgot" | "reset";
 
 export default function Login() {
+  useTheme();
   const { t, lang, setLang } = useI18n();
   const { signIn } = useAuth();
   const router = useRouter();
@@ -40,7 +42,8 @@ export default function Login() {
       await fn();
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) setError(t("cantReachServer"));
-      else if (e instanceof ApiError && e.status === 401) setError(t("wrongCredentials"));
+      // a request waiting for HR (or rejected) says so; anything else is "wrong details"
+      else if (e instanceof ApiError && e.status === 401 && !e.code.startsWith("SIGNUP_")) setError(t("wrongCredentials"));
       else setError(errorText(e));
     } finally {
       setBusy(false);
@@ -82,14 +85,14 @@ export default function Login() {
           {error && <ErrorBox message={error} />}
           {info && <Notice text={info} tone="success" icon="checkmark-circle" />}
 
-          <Field label={t("email")}>
-            <Input ltr value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder="name@company.com" editable={mode !== "reset"} />
+          <Field label={t("loginId")}>
+            <Input ltr value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="username" placeholder="name@company.com · 01xxxxxxxxx · 1023" editable={mode !== "reset"} />
           </Field>
 
           {mode === "signin" && (
             <Field label={t("password")}>
               <View>
-                <Input ltr value={password} onChangeText={setPassword} secureTextEntry={!show} autoCapitalize="none" autoComplete="password" style={{ paddingEnd: 44 }} />
+                <Input ltr password value={password} onChangeText={setPassword} secureTextEntry={!show} autoCapitalize="none" autoComplete="password" style={{ paddingEnd: 44 }} />
                 <Pressable onPress={() => setShow(!show)} style={{ position: "absolute", right: 12, top: 14 }} hitSlop={10}>
                   <Ionicons name={show ? "eye-off-outline" : "eye-outline"} size={20} color={C.muted} />
                 </Pressable>
@@ -147,6 +150,11 @@ export default function Login() {
           <Pressable onPress={() => { setError(null); setInfo(null); setMode(mode === "signin" ? "forgot" : "signin"); }} hitSlop={8}>
             <Txt center weight="semibold" color={C.primary}>{mode === "signin" ? t("forgotPassword") : t("signIn")}</Txt>
           </Pressable>
+          {mode === "signin" && (
+            <Pressable onPress={() => router.push("/register")} hitSlop={8} style={{ borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12 }}>
+              <Txt center size={13} color={C.muted}>{t("noAccount")} <Txt size={13} weight="semibold" color={C.primary}>{t("requestAccount")}</Txt></Txt>
+            </Pressable>
+          )}
         </Card>
 
         <Txt center size={12} color={C.faint} style={{ marginTop: 18 }}>{getServer().replace(/^https?:\/\//, "")}</Txt>

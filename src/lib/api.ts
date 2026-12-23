@@ -1,4 +1,5 @@
 import { getItem, setItem } from "./storage";
+import { currentLang } from "./i18n";
 
 /** The company server on the office Wi-Fi; changeable from the sign-in screen. */
 export const DEFAULT_SERVER = "http://192.168.1.10:8055";
@@ -102,6 +103,8 @@ export async function api<T = any>(path: string, { method = "GET", body, auth = 
         signal: controller.signal,
         headers: {
           Accept: "application/json",
+          // the server answers (errors included) in the app's language
+          "Accept-Language": currentLang(),
           ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
           ...(auth && access ? { Authorization: `Bearer ${access}` } : {}),
         },

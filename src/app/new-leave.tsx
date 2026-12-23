@@ -4,17 +4,22 @@ import { api, list, unwrap } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useApi, useErrorText } from "@/lib/use-api";
 import { Button, DateField, ErrorBox, Field, Header, Input, Picker, Screen, Toggle } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
+import { SubstituteField } from "@/components/substitute";
 
-type LeaveType = { id: string; name: string; requires_attachment: boolean; min_notice_days: number };
+type LeaveType = { id: string; name: string; requires_attachment: boolean; requires_substitute?: boolean; min_notice_days: number };
 type Balance = { leave_type: string; total_remaining: string };
 
 export default function NewLeave() {
+  useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const errorText = useErrorText();
   const types = useApi<LeaveType[]>("/leaves/types/?is_active=true&page_size=50", (b) => list<LeaveType>(b));
   const balances = useApi<Balance[]>(`/me/leave-balances/?year=${new Date().getFullYear()}`, (b) => unwrap<Balance[]>(b) ?? []);
-  const [form, setForm] = useState({ leave_type: "", start_date: "", end_date: "", is_half_day: false, reason: "" });
+  const [form, setForm] = useState({ leave_type: "", start_date: "", end_date: "", is_half_day: false, reason: "", substitute: "" });
+  const selected = types.data?.find((x) => x.id === form.leave_type);
+  const endDate = form.is_half_day ? form.start_date : form.end_date || form.start_date;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
@@ -27,7 +32,7 @@ export default function NewLeave() {
     try {
       await api("/leaves/requests/", {
         method: "POST",
-        body: { ...form, end_date: form.is_half_day ? form.start_date : form.end_date || form.start_date },
+        body: { ...form, end_date: endDate, substitute: form.substitute || null },
       });
       router.back();
     } catch (e) {
@@ -60,10 +65,13 @@ export default function NewLeave() {
           <DateField value={form.end_date} onChange={(v) => set({ end_date: v })} placeholder={form.start_date} />
         </Field>
       )}
+      <SubstituteField start={form.start_date} end={endDate} value={form.substitute}
+        onChange={(v) => setForm((f) => (f.substitute === v ? f : { ...f, substitute: v }))} required={selected?.requires_substitute} />
       <Field label={t("reason")}>
         <Input multiline value={form.reason} onChangeText={(v) => set({ reason: v })} />
       </Field>
-      <Button title={t("send")} icon="send" loading={busy} disabled={!form.leave_type || !form.start_date} onPress={submit} />
+      <Button title={t("send")} icon="send" loading={busy}
+        disabled={!form.leave_type || !form.start_date || (!!selected?.requires_substitute && !form.substitute)} onPress={submit} />
     </Screen>
   );
 }
